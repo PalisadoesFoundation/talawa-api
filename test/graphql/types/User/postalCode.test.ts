@@ -177,4 +177,36 @@ describe("User field postalCode resolver (unit)", () => {
 
 		expect(ctx.log.error).toHaveBeenCalledWith(unknownError);
 	});
+
+	it("queries currentUser using currentUserId in the where filter", async () => {
+		const eqSpy = vi.fn().mockReturnValue("eq_condition");
+		let capturedWhere:
+			| ((fields: { id: string }, operators: { eq: typeof eqSpy }) => unknown)
+			| undefined;
+
+		mocks.drizzleClient.query.usersTable.findFirst.mockImplementation(
+			async (options?: {
+				where?: (
+					fields: { id: string },
+					operators: { eq: typeof eqSpy },
+				) => unknown;
+			}) => {
+				capturedWhere = options?.where;
+				return { role: "administrator" };
+			},
+		);
+
+		const anotherUser = {
+			...parent,
+			id: faker.string.ulid(),
+		} as UserType;
+
+		await postalCodeResolver(anotherUser, {}, ctx);
+
+		expect(capturedWhere).toBeTypeOf("function");
+		const fields = { id: "users.id" };
+		const result = capturedWhere?.(fields, { eq: eqSpy });
+		expect(eqSpy).toHaveBeenCalledWith("users.id", currentUserId);
+		expect(result).toBe("eq_condition");
+	});
 });
